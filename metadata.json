@@ -1,0 +1,6 @@
+{
+  "name": "KLS MGM",
+  "description": "Solar hardware inventory, stock allocation, and customer lead pipeline management for K.L.S. Power Solar Private Limited.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

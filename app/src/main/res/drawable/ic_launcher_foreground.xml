@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Solar Orange Sun Core & Rays -->
+    <path
+        android:fillColor="#FFFF9E2C"
+        android:pathData="M54,24a12,12 0 1,0 0,24a12,12 0 1,0 0,-24z" />
+    <path
+        android:fillColor="#FFE56B00"
+        android:pathData="M52,16h4v6h-4zM36.5,21.5l2.8,-2.8l4.2,4.2l-2.8,2.8zM67.5,25.7l-2.8,-2.8l4.2,-4.2l2.8,2.8zM30,34h6v4h-6zM72,34h6v4h-6z" />
+    <!-- Crisp White Solar Panel Array -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31,48L77,48L84,74L24,74Z" />
+    <!-- Navy Grid Cutouts on Solar Panel -->
+    <path
+        android:fillColor="#FF0B2256"
+        android:pathData="M29.5,56h49v2.5h-49zM27.2,64.5h53.6v2.5h-53.6zM43.5,48h2.5v26h-2.5zM62,48h2.5v26h-2.5z" />
+    <!-- Forest Green Energy Horizon Accent -->
+    <path
+        android:fillColor="#FF3E7B14"
+        android:pathData="M24,78h60v4h-60z" />
+</vector>
