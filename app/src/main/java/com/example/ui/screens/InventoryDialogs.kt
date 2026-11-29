@@ -53,8 +53,8 @@ fun InventoryEditorDialog(
     var wattageOrCapacity by remember { mutableStateOf(existing?.wattageOrCapacity ?: "") }
     var unit by remember { mutableStateOf(existing?.unit ?: InventoryUnit.PCS) }
     var unitPrice by remember { mutableStateOf(existing?.unitPrice?.toLong()?.toString() ?: "") }
-    var onHand by remember { mutableStateOf(existing?.onHand?.toString() ?: "0") }
-    var reorderThreshold by remember { mutableStateOf(existing?.reorderThreshold?.toString() ?: "10") }
+    var onHand by remember { mutableStateOf(existing?.onHand?.toString() ?: "") }
+    var reorderThreshold by remember { mutableStateOf(existing?.reorderThreshold?.toString() ?: "") }
     var warehouseLocation by remember { mutableStateOf(existing?.warehouseLocation ?: "") }
 
     val customValues = remember {
@@ -69,7 +69,7 @@ fun InventoryEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Add Solar Hardware SKU" else "Edit ${existing.sku}") },
+        title = { Text(if (existing == null) "Add SKU" else "Edit ${existing.sku}") },
         text = {
             Column(
                 modifier = Modifier
@@ -81,7 +81,6 @@ fun InventoryEditorDialog(
                     value = sku,
                     onValueChange = { sku = it.uppercase() },
                     label = { Text("SKU *") },
-                    placeholder = { Text("KLS-PNL-W540") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -90,7 +89,7 @@ fun InventoryEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Hardware Name *") },
+                    label = { Text("Name *") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -129,15 +128,14 @@ fun InventoryEditorDialog(
                     OutlinedTextField(
                         value = manufacturer,
                         onValueChange = { manufacturer = it },
-                        label = { Text("Manufacturer") },
+                        label = { Text("Brand") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = wattageOrCapacity,
                         onValueChange = { wattageOrCapacity = it },
-                        label = { Text("Rating / Cap") },
-                        placeholder = { Text("540 Wp") },
+                        label = { Text("Capacity") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -146,7 +144,7 @@ fun InventoryEditorDialog(
                     OutlinedTextField(
                         value = unitPrice,
                         onValueChange = { unitPrice = it },
-                        label = { Text("Unit Price (₹)") },
+                        label = { Text("Price (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1.2f)
@@ -203,7 +201,7 @@ fun InventoryEditorDialog(
                 OutlinedTextField(
                     value = warehouseLocation,
                     onValueChange = { warehouseLocation = it },
-                    label = { Text("Warehouse Bay / Rack") },
+                    label = { Text("Location") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -245,7 +243,7 @@ fun InventoryEditorDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = KlsNavy),
                 modifier = Modifier.testTag("save_inventory_button")
             ) {
-                Text("Save SKU")
+                Text("Save")
             }
         },
         dismissButton = {

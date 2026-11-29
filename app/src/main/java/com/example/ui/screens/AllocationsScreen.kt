@@ -119,9 +119,9 @@ fun AllocationsScreen(
                 item {
                     EmptyStateCard(
                         icon = Icons.Default.AssignmentTurnedIn,
-                        title = "No hardware allocations",
-                        subtitle = "Reserve panels, inverters, or batteries against customer leads to lock stock.",
-                        actionLabel = if (isAdmin) "Reserve Stock" else null,
+                        title = "No allocations",
+                        subtitle = "Reserve stock for a lead.",
+                        actionLabel = if (isAdmin) "Reserve" else null,
                         onAction = if (isAdmin) { { showCreateDialog = true } } else null
                     )
                 }

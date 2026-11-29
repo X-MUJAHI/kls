@@ -465,7 +465,7 @@ fun DynamicCustomFieldsEditor(
     }
     if (definitions.isEmpty()) {
         Text(
-            text = "No custom fields defined for this record type yet.",
+            text = "No custom fields.",
             style = MaterialTheme.typography.bodySmall,
             color = KlsMuted
         )
@@ -576,7 +576,7 @@ fun CustomFieldCreatorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Custom Field") },
+        title = { Text("New Field") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!lockEntity) {
@@ -588,7 +588,7 @@ fun CustomFieldCreatorDialog(
                             value = entity.label,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Target Entity") },
+                            label = { Text("Section") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = entityExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -613,8 +613,7 @@ fun CustomFieldCreatorDialog(
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("Field Label *") },
-                    placeholder = { Text("e.g. Warranty Years, Meter Number") },
+                    label = { Text("Label *") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -628,7 +627,7 @@ fun CustomFieldCreatorDialog(
                         value = fieldType.label,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Field Type") },
+                        label = { Text("Type") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -653,8 +652,7 @@ fun CustomFieldCreatorDialog(
                     OutlinedTextField(
                         value = optionsRaw,
                         onValueChange = { optionsRaw = it },
-                        label = { Text("Dropdown Options (comma-separated)") },
-                        placeholder = { Text("e.g. Single Phase, Three Phase") },
+                        label = { Text("Options (comma-separated)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -663,7 +661,7 @@ fun CustomFieldCreatorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Required field", style = MaterialTheme.typography.bodyMedium)
+                    Text("Required", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = required, onCheckedChange = { required = it })
                 }
             }
@@ -693,7 +691,7 @@ fun CustomFieldCreatorDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = KlsNavy),
                 modifier = Modifier.testTag("save_custom_field_button")
             ) {
-                Text("Create Field")
+                Text("Create")
             }
         },
         dismissButton = {

@@ -134,7 +134,7 @@ fun LeadsScreen(
                 SearchInputBar(
                     query = searchQuery,
                     onQueryChange = onSearchChange,
-                    placeholder = "Search customer, city, or worker...",
+                    placeholder = "Search leads...",
                     testTag = "leads_search_input"
                 )
             }
@@ -187,11 +187,11 @@ fun LeadsScreen(
                 item {
                     EmptyStateCard(
                         icon = Icons.Default.Leaderboard,
-                        title = "No matching leads",
+                        title = "No leads",
                         subtitle = if (state.leads.isEmpty()) {
-                            "No leads have been added to the pipeline yet."
+                            "Add a lead to start."
                         } else {
-                            "Try clearing filters or searching a different customer."
+                            "Clear filters to see more."
                         },
                         actionLabel = if (isAdmin) "Add Lead" else null,
                         onAction = if (isAdmin) {
@@ -431,7 +431,7 @@ fun LeadsScreen(
         AlertDialog(
             onDismissRequest = { deleteConfirmLead = null },
             title = { Text("Delete Lead?") },
-            text = { Text("Remove ${deleteConfirmLead?.customerName} from the pipeline? This cannot be undone.") },
+            text = { Text("Delete ${deleteConfirmLead?.customerName}?") },
             confirmButton = {
                 Button(
                     onClick = {

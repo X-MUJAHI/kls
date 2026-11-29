@@ -81,7 +81,15 @@ fun OverviewScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (state.isCatalogEmpty) {
+        if (state.errorMessage != null) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Default.WarningAmber,
+                    title = "Sync Error",
+                    subtitle = state.errorMessage
+                )
+            }
+        } else if (!state.isLoading && state.isCatalogEmpty) {
             item {
                 if (isAdmin) {
                     Surface(
@@ -89,7 +97,7 @@ fun OverviewScreen(
                         color = KlsNavyTint,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Default.WbSunny,
@@ -98,32 +106,32 @@ fun OverviewScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "Initialize Company Solar Catalog",
+                                    text = "Starter Catalog",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = KlsNavy
                                 )
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Load realistic Waaree, Adani, Vikram panels, Growatt & Sungrow inverters, Luminous & Exide batteries, mounting kits, and sample customer leads.",
+                                text = "Load sample solar SKUs and leads.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = KlsInk
                             )
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(10.dp))
                             Button(
                                 onClick = onSeedCatalog,
                                 colors = ButtonDefaults.buttonColors(containerColor = KlsNavy),
                                 modifier = Modifier.testTag("seed_starter_catalog_button")
                             ) {
-                                Text("Load Starter Solar Catalog")
+                                Text("Load Catalog")
                             }
                         }
                     }
                 } else {
                     EmptyStateCard(
                         icon = Icons.Default.Inventory2,
-                        title = "Catalog Not Populated Yet",
-                        subtitle = "Ask an Admin to load the starter solar catalog or add inventory SKUs and leads."
+                        title = "No Data",
+                        subtitle = "Ask an admin to add SKUs or leads."
                     )
                 }
             }
@@ -137,17 +145,17 @@ fun OverviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     KpiCard(
-                        title = "Active Pipeline",
+                        title = "Pipeline",
                         value = formatInrCompact(state.kpis.activePipelineValue),
-                        subtitle = "${state.kpis.activeLeadCount} open lead(s)",
+                        subtitle = "${state.kpis.activeLeadCount} open",
                         icon = Icons.Default.TrendingUp,
                         accentColor = KlsNavy,
                         modifier = Modifier.weight(1f)
                     )
                     KpiCard(
-                        title = "Contracted & Won",
+                        title = "Won Deals",
                         value = formatInrCompact(state.kpis.contractedWonValue),
-                        subtitle = "${state.kpis.contractedWonCount} won deal(s)",
+                        subtitle = "${state.kpis.contractedWonCount} won",
                         icon = Icons.Default.CheckCircle,
                         accentColor = KlsForestGreen,
                         modifier = Modifier.weight(1f)
@@ -158,17 +166,17 @@ fun OverviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     KpiCard(
-                        title = "Warehouse Value",
+                        title = "Stock Value",
                         value = formatInrCompact(state.kpis.warehouseValuation),
-                        subtitle = "${state.kpis.totalSkus} active SKUs",
+                        subtitle = "${state.kpis.totalSkus} SKUs",
                         icon = Icons.Default.Inventory2,
                         accentColor = KlsNavy,
                         modifier = Modifier.weight(1f)
                     )
                     KpiCard(
-                        title = "Stock & Reserves",
+                        title = "Alerts & Reserves",
                         value = "${state.kpis.lowOrOutStockCount} / ${state.kpis.activeReservationsCount}",
-                        subtitle = "Low stock · Active reserves",
+                        subtitle = "Low · Reserved",
                         icon = Icons.Default.BookmarkAdded,
                         accentColor = if (state.kpis.lowOrOutStockCount > 0) KlsSolarOrange else KlsForestGreen,
                         modifier = Modifier.weight(1f)
@@ -187,12 +195,12 @@ fun OverviewScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Pipeline Stage Breakdown",
+                            text = "Pipeline Stages",
                             style = MaterialTheme.typography.titleMedium,
                             color = KlsInk
                         )
                         TextButton(onClick = onNavigateToLeads) {
-                            Text("View All", color = KlsNavy)
+                            Text("Leads", color = KlsNavy)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -254,7 +262,7 @@ fun OverviewScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Low-Stock Reorder Queue",
+                        text = "Low Stock",
                         style = MaterialTheme.typography.titleMedium,
                         color = KlsInk
                     )
@@ -269,7 +277,7 @@ fun OverviewScreen(
             item {
                 KlsOutlinedCard {
                     Text(
-                        text = "All stocked SKUs are above reorder thresholds.",
+                        text = "All stock levels healthy.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = KlsMuted,
                         modifier = Modifier.padding(16.dp)
@@ -328,7 +336,7 @@ fun OverviewScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Recent Customer Leads",
+                        text = "Recent Leads",
                         style = MaterialTheme.typography.titleMedium,
                         color = KlsInk
                     )
@@ -343,7 +351,7 @@ fun OverviewScreen(
             item {
                 KlsOutlinedCard {
                     Text(
-                        text = "No customer leads recorded yet.",
+                        text = "No leads yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = KlsMuted,
                         modifier = Modifier.padding(16.dp)

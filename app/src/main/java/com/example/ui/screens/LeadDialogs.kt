@@ -3,10 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -58,8 +55,8 @@ fun LeadEditorDialog(
     var email by remember { mutableStateOf(existing?.email ?: "") }
     var phone by remember { mutableStateOf(existing?.phone ?: "") }
     var address by remember { mutableStateOf(existing?.address ?: "") }
-    var systemSizeKw by remember { mutableStateOf(existing?.systemSizeKw?.toString() ?: "10.0") }
-    var estimatedValue by remember { mutableStateOf(existing?.estimatedValue?.toLong()?.toString() ?: "500000") }
+    var systemSizeKw by remember { mutableStateOf(existing?.systemSizeKw?.toString() ?: "") }
+    var estimatedValue by remember { mutableStateOf(existing?.estimatedValue?.toLong()?.toString() ?: "") }
     var stage by remember { mutableStateOf(existing?.stage ?: LeadStage.NEW) }
     var source by remember { mutableStateOf(existing?.source ?: LeadSource.INBOUND_WEB) }
     var assignedTo by remember { mutableStateOf(existing?.assignedTo ?: "") }
@@ -77,7 +74,7 @@ fun LeadEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New Customer Lead" else "Edit Lead") },
+        title = { Text(if (existing == null) "New Lead" else "Edit Lead") },
         text = {
             Column(
                 modifier = Modifier
@@ -88,7 +85,7 @@ fun LeadEditorDialog(
                 OutlinedTextField(
                     value = customerName,
                     onValueChange = { customerName = it },
-                    label = { Text("Customer / Company Name *") },
+                    label = { Text("Customer Name *") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -102,7 +99,7 @@ fun LeadEditorDialog(
                         value = propertyType.label,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Property Type") },
+                        label = { Text("Property") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = propertyExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -135,7 +132,7 @@ fun LeadEditorDialog(
                     OutlinedTextField(
                         value = estimatedValue,
                         onValueChange = { estimatedValue = it },
-                        label = { Text("Est. Value (₹)") },
+                        label = { Text("Value (₹)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1.3f)
@@ -149,7 +146,7 @@ fun LeadEditorDialog(
                         value = stage.label,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Pipeline Stage") },
+                        label = { Text("Stage") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stageExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -178,7 +175,7 @@ fun LeadEditorDialog(
                         value = source.label,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Lead Source") },
+                        label = { Text("Source") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sourceExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -218,20 +215,20 @@ fun LeadEditorDialog(
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
-                    label = { Text("Site Address") },
+                    label = { Text("Address") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = assignedTo,
                     onValueChange = { assignedTo = it },
-                    label = { Text("Assigned Worker") },
+                    label = { Text("Assigned To") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Site & Engineering Notes") },
+                    label = { Text("Notes") },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -272,7 +269,7 @@ fun LeadEditorDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = KlsNavy),
                 modifier = Modifier.testTag("save_lead_button")
             ) {
-                Text("Save Lead")
+                Text("Save")
             }
         },
         dismissButton = {
@@ -306,14 +303,14 @@ fun AllocateStockDialog(
     val availableItems = remember(inventory) { inventory.filter { it.available > 0L } }
     var selectedLead by remember { mutableStateOf(preselectedLead ?: leads.firstOrNull()) }
     var selectedItem by remember { mutableStateOf(availableItems.firstOrNull()) }
-    var quantityText by remember { mutableStateOf("1") }
+    var quantityText by remember { mutableStateOf("") }
     var leadExpanded by remember { mutableStateOf(false) }
     var itemExpanded by remember { mutableStateOf(false) }
     val customValues = remember { mutableStateMapOf<String, String>() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Allocate Hardware Stock") },
+        title = { Text("Allocate Stock") },
         text = {
             Column(
                 modifier = Modifier
@@ -323,7 +320,7 @@ fun AllocateStockDialog(
             ) {
                 if (leads.isEmpty() || availableItems.isEmpty()) {
                     Text(
-                        text = if (leads.isEmpty()) "Create a customer lead first." else "No inventory SKUs have available stock to reserve.",
+                        text = if (leads.isEmpty()) "Add a lead first." else "No available stock to reserve.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = KlsMuted
                     )
@@ -336,7 +333,7 @@ fun AllocateStockDialog(
                             value = selectedLead?.customerName ?: "Select Lead",
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Customer Lead") },
+                            label = { Text("Lead") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = leadExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -363,10 +360,10 @@ fun AllocateStockDialog(
                         onExpandedChange = { itemExpanded = !itemExpanded }
                     ) {
                         OutlinedTextField(
-                            value = selectedItem?.let { "${it.sku} (${it.available} ${it.unit.label} avail)" } ?: "Select SKU",
+                            value = selectedItem?.let { "${it.sku} (${it.available} ${it.unit.label})" } ?: "Select SKU",
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Inventory SKU") },
+                            label = { Text("SKU") },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = itemExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -378,7 +375,7 @@ fun AllocateStockDialog(
                         ) {
                             availableItems.forEach { item ->
                                 DropdownMenuItem(
-                                    text = { Text("${item.sku} · ${item.name} (${item.available} avail)") },
+                                    text = { Text("${item.sku} · ${item.name} (${item.available})") },
                                     onClick = {
                                         selectedItem = item
                                         itemExpanded = false
@@ -393,7 +390,7 @@ fun AllocateStockDialog(
                         onValueChange = { quantityText = it },
                         label = {
                             val maxAvail = selectedItem?.available ?: 0L
-                            Text("Quantity to Reserve (Max $maxAvail)")
+                            Text("Qty (Max $maxAvail)")
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
@@ -427,7 +424,7 @@ fun AllocateStockDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = KlsNavy),
                 modifier = Modifier.testTag("confirm_allocate_button")
             ) {
-                Text("Reserve Stock")
+                Text("Reserve")
             }
         },
         dismissButton = {

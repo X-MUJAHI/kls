@@ -1,7 +1,6 @@
 package com.example
 
-import com.example.data.local.StarterCatalog
-import com.example.data.local.toDomain
+import com.example.data.StarterCatalog
 import com.example.model.InventoryCategory
 import com.example.model.InventoryItem
 import com.example.model.InventoryUnit
@@ -57,9 +56,9 @@ class ExampleUnitTest {
     @Test
     fun `starter catalog items satisfy reserved less than or equal to onHand`() {
         val now = 1_700_000_000_000L
-        val items = StarterCatalog.buildInventory("klspowersolar@klspowersolar.com", now).map { it.toDomain() }
-        val leads = StarterCatalog.buildLeads("klspowersolar@klspowersolar.com", now).map { it.toDomain() }
-        val allocations = StarterCatalog.buildAllocations("klspowersolar@klspowersolar.com", now).map { it.toDomain() }
+        val items = StarterCatalog.buildInventory("test@email.com", now)
+        val leads = StarterCatalog.buildLeads("test@email.com", now)
+        val allocations = StarterCatalog.buildAllocations("test@email.com", now)
 
         assertTrue(items.isNotEmpty())
         assertTrue(leads.isNotEmpty())

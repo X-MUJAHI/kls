@@ -3,13 +3,15 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.local.KlsRepository
+import com.example.data.KlsRepository
 import com.example.model.AppUser
-import com.example.model.UserRole
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -22,10 +24,20 @@ sealed interface AuthSessionState {
 
 class AuthViewModel(private val repository: KlsRepository) : ViewModel() {
 
-    val sessionState: StateFlow<AuthSessionState> = repository.currentUserFlow
-        .map { user ->
-            if (user == null) AuthSessionState.Unauthenticated
-            else AuthSessionState.Authenticated(user)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val sessionState: StateFlow<AuthSessionState> = repository.authStateFlow()
+        .flatMapLatest { firebaseUser ->
+            if (firebaseUser == null) {
+                flowOf(AuthSessionState.Unauthenticated)
+            } else {
+                repository.observeUserSessionProfile(
+                    uid = firebaseUser.uid,
+                    email = firebaseUser.email,
+                    fallbackName = firebaseUser.displayName
+                ).map { appUser ->
+                    AuthSessionState.Authenticated(appUser)
+                }
+            }
         }
         .stateIn(
             scope = viewModelScope,
@@ -39,32 +51,32 @@ class AuthViewModel(private val repository: KlsRepository) : ViewModel() {
     private val _authMessage = MutableStateFlow<String?>(null)
     val authMessage: StateFlow<String?> = _authMessage.asStateFlow()
 
-    init {
-        viewModelScope.launch {
-            repository.ensureDefaultAccounts()
-        }
-    }
+    private val _isInfoMessage = MutableStateFlow(false)
+    val isInfoMessage: StateFlow<Boolean> = _isInfoMessage.asStateFlow()
 
     fun clearMessage() {
         _authMessage.value = null
+        _isInfoMessage.value = false
     }
 
-    fun quickSignIn(role: UserRole) {
+    fun showError(message: String) {
+        _isInfoMessage.value = false
+        _authMessage.value = message
+    }
+
+    fun setBusy(busy: Boolean) {
+        _isBusy.value = busy
+    }
+
+    fun signInWithGoogleIdToken(idToken: String) {
         viewModelScope.launch {
             _isBusy.value = true
             _authMessage.value = null
-            repository.quickSignIn(role)
-                .onFailure { _authMessage.value = it.localizedMessage ?: "Sign-in failed" }
-            _isBusy.value = false
-        }
-    }
-
-    fun signInWithGoogleEmail(email: String, displayName: String) {
-        viewModelScope.launch {
-            _isBusy.value = true
-            _authMessage.value = null
-            repository.signInWithGoogleIdentity(email, displayName)
-                .onFailure { _authMessage.value = it.localizedMessage ?: "Google sign-in failed" }
+            _isInfoMessage.value = false
+            repository.signInWithGoogleIdToken(idToken)
+                .onFailure {
+                    _authMessage.value = it.localizedMessage ?: "Google sign-in failed"
+                }
             _isBusy.value = false
         }
     }
@@ -73,8 +85,11 @@ class AuthViewModel(private val repository: KlsRepository) : ViewModel() {
         viewModelScope.launch {
             _isBusy.value = true
             _authMessage.value = null
+            _isInfoMessage.value = false
             repository.signInWithEmail(email, password)
-                .onFailure { _authMessage.value = it.localizedMessage ?: "Sign-in failed" }
+                .onFailure {
+                    _authMessage.value = it.localizedMessage ?: "Sign-in failed"
+                }
             _isBusy.value = false
         }
     }
@@ -83,25 +98,34 @@ class AuthViewModel(private val repository: KlsRepository) : ViewModel() {
         viewModelScope.launch {
             _isBusy.value = true
             _authMessage.value = null
+            _isInfoMessage.value = false
             repository.signUpWithEmail(displayName, email, password)
-                .onFailure { _authMessage.value = it.localizedMessage ?: "Sign-up failed" }
+                .onFailure {
+                    _authMessage.value = it.localizedMessage ?: "Sign-up failed"
+                }
             _isBusy.value = false
         }
     }
 
-    fun sendPasswordResetInfo(email: String) {
-        val clean = email.trim()
-        _authMessage.value = if (clean.isBlank()) {
-            "Enter your email above first, or use a quick KLS team account."
-        } else {
-            "Password reset is managed locally in offline mode. Use Sign Up with a new email or contact your KLS Admin."
+    fun sendPasswordReset(email: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            _authMessage.value = null
+            repository.sendPasswordReset(email)
+                .onSuccess {
+                    _isInfoMessage.value = true
+                    _authMessage.value = "Password reset link sent to ${email.trim()}"
+                }
+                .onFailure {
+                    _isInfoMessage.value = false
+                    _authMessage.value = it.localizedMessage ?: "Could not send reset email"
+                }
+            _isBusy.value = false
         }
     }
 
     fun signOut() {
-        viewModelScope.launch {
-            repository.signOut()
-        }
+        repository.signOut()
     }
 
     class Factory(private val repository: KlsRepository) : ViewModelProvider.Factory {

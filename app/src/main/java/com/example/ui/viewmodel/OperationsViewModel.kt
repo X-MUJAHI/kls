@@ -3,7 +3,7 @@ package com.example.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.local.KlsRepository
+import com.example.data.KlsRepository
 import com.example.model.AllocationItem
 import com.example.model.AllocationStatus
 import com.example.model.AppUser
@@ -17,12 +17,15 @@ import com.example.model.LeadStage
 import com.example.model.PropertyType
 import com.example.model.StageMetric
 import com.example.model.StockStatus
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -37,7 +40,9 @@ data class OperationsUiState(
     val stageBreakdown: List<StageMetric> = emptyList(),
     val lowStockQueue: List<InventoryItem> = emptyList(),
     val recentLeads: List<LeadItem> = emptyList(),
-    val isCatalogEmpty: Boolean = true
+    val isCatalogEmpty: Boolean = true,
+    val isLoading: Boolean = true,
+    val errorMessage: String? = null
 ) {
     fun customFieldsFor(entity: CustomFieldEntity): List<CustomFieldDefinition> =
         customFields.filter { it.targetEntity == entity }
@@ -51,7 +56,6 @@ class OperationsViewModel(
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
-    // Filter state exposed as StateFlows so UI configuration changes preserve filters
     val leadSearchQuery = MutableStateFlow("")
     val selectedLeadStage = MutableStateFlow<LeadStage?>(null)
     val selectedPropertyType = MutableStateFlow<PropertyType?>(null)
@@ -63,11 +67,11 @@ class OperationsViewModel(
     val selectedAllocationStatus = MutableStateFlow<AllocationStatus?>(null)
 
     val uiState: StateFlow<OperationsUiState> = combine(
-        repository.inventoryFlow,
-        repository.leadsFlow,
-        repository.allocationsFlow,
-        repository.customFieldsFlow,
-        repository.usersFlow
+        repository.observeInventory(),
+        repository.observeLeads(),
+        repository.observeAllocations(),
+        repository.observeCustomFields(),
+        repository.observeUsers(activeUser.isAdmin)
     ) { inventory, leads, allocations, customFields, users ->
         val activeLeads = leads.filter { it.stage.isActivePipeline }
         val wonLeads = leads.filter { it.stage.isWonOrContracted }
@@ -106,8 +110,19 @@ class OperationsViewModel(
             stageBreakdown = stageMetrics,
             lowStockQueue = lowOrOut.take(6),
             recentLeads = leads.sortedByDescending { it.updatedAt }.take(5),
-            isCatalogEmpty = inventory.isEmpty() && leads.isEmpty()
+            isCatalogEmpty = inventory.isEmpty() && leads.isEmpty(),
+            isLoading = false,
+            errorMessage = null
         )
+    }.catch { error ->
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val rootError = firestoreError ?: error
+        val message = rootError.localizedMessage ?: "Failed to sync Firestore data"
+        _snackbarEvents.tryEmit(message)
+        emit(OperationsUiState(isLoading = false, errorMessage = message))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
@@ -117,8 +132,8 @@ class OperationsViewModel(
     fun seedStarterCatalog() {
         viewModelScope.launch {
             repository.seedStarterCatalog(activeUser)
-                .onSuccess { _snackbarEvents.tryEmit("Starter solar catalog loaded") }
-                .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Unable to load starter catalog") }
+                .onSuccess { _snackbarEvents.tryEmit("Starter catalog loaded") }
+                .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Unable to load catalog") }
         }
     }
 
@@ -137,7 +152,7 @@ class OperationsViewModel(
         viewModelScope.launch {
             repository.adjustInventoryOnHand(itemId, delta, activeUser)
                 .onSuccess {
-                    val label = if (delta > 0) "+$delta stock added" else "${delta} stock removed"
+                    val label = if (delta > 0) "+$delta stock added" else "$delta stock removed"
                     _snackbarEvents.tryEmit(label)
                 }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Stock adjustment blocked") }
@@ -148,7 +163,7 @@ class OperationsViewModel(
         viewModelScope.launch {
             repository.deleteInventoryItem(itemId, activeUser)
                 .onSuccess {
-                    _snackbarEvents.tryEmit("Inventory SKU deleted")
+                    _snackbarEvents.tryEmit("SKU deleted")
                     onSuccess()
                 }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Delete failed") }
@@ -159,7 +174,7 @@ class OperationsViewModel(
         viewModelScope.launch {
             repository.saveLead(lead, activeUser)
                 .onSuccess {
-                    _snackbarEvents.tryEmit("Saved lead: ${lead.customerName}")
+                    _snackbarEvents.tryEmit("Saved ${lead.customerName}")
                     onSuccess()
                 }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Failed to save lead") }
@@ -169,7 +184,7 @@ class OperationsViewModel(
     fun updateLeadStage(leadId: String, stage: LeadStage) {
         viewModelScope.launch {
             repository.updateLeadStage(leadId, stage, activeUser)
-                .onSuccess { _snackbarEvents.tryEmit("Stage updated to ${stage.label}") }
+                .onSuccess { _snackbarEvents.tryEmit("Stage: ${stage.label}") }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Failed to update stage") }
         }
     }
@@ -195,7 +210,7 @@ class OperationsViewModel(
         viewModelScope.launch {
             repository.createAllocation(leadId, inventoryItemId, quantity, customValues, activeUser)
                 .onSuccess {
-                    _snackbarEvents.tryEmit("Reserved $quantity unit(s) atomically")
+                    _snackbarEvents.tryEmit("Reserved $quantity unit(s)")
                     onSuccess()
                 }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Allocation failed") }
@@ -205,7 +220,7 @@ class OperationsViewModel(
     fun fulfillAllocation(allocationId: String) {
         viewModelScope.launch {
             repository.fulfillAllocation(allocationId, activeUser)
-                .onSuccess { _snackbarEvents.tryEmit("Allocation fulfilled & stock deducted") }
+                .onSuccess { _snackbarEvents.tryEmit("Fulfilled & stock deducted") }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Fulfill failed") }
         }
     }
@@ -213,7 +228,7 @@ class OperationsViewModel(
     fun releaseAllocation(allocationId: String) {
         viewModelScope.launch {
             repository.releaseAllocation(allocationId, activeUser)
-                .onSuccess { _snackbarEvents.tryEmit("Stock released back to available") }
+                .onSuccess { _snackbarEvents.tryEmit("Stock released") }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Release failed") }
         }
     }
@@ -222,17 +237,17 @@ class OperationsViewModel(
         viewModelScope.launch {
             repository.saveCustomField(field, activeUser)
                 .onSuccess {
-                    _snackbarEvents.tryEmit("Custom field '${field.label}' saved")
+                    _snackbarEvents.tryEmit("Saved field '${field.label}'")
                     onSuccess()
                 }
-                .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Failed to save custom field") }
+                .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Failed to save field") }
         }
     }
 
     fun deleteCustomField(fieldId: String) {
         viewModelScope.launch {
             repository.deleteCustomField(fieldId, activeUser)
-                .onSuccess { _snackbarEvents.tryEmit("Custom field removed") }
+                .onSuccess { _snackbarEvents.tryEmit("Field removed") }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Delete failed") }
         }
     }
@@ -240,7 +255,7 @@ class OperationsViewModel(
     fun toggleUserRole(targetUid: String) {
         viewModelScope.launch {
             repository.toggleUserRole(targetUid, activeUser)
-                .onSuccess { _snackbarEvents.tryEmit("User role updated") }
+                .onSuccess { _snackbarEvents.tryEmit("Role updated") }
                 .onFailure { _snackbarEvents.tryEmit(it.localizedMessage ?: "Role update failed") }
         }
     }

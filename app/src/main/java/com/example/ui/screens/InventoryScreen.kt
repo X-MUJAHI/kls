@@ -136,7 +136,7 @@ fun InventoryScreen(
                 SearchInputBar(
                     query = searchQuery,
                     onQueryChange = onSearchChange,
-                    placeholder = "Search SKU, hardware name, or bay...",
+                    placeholder = "Search SKUs...",
                     testTag = "inventory_search_input"
                 )
             }
@@ -180,13 +180,13 @@ fun InventoryScreen(
                 item {
                     EmptyStateCard(
                         icon = Icons.Default.Inventory2,
-                        title = "No matching SKUs",
+                        title = "No SKUs",
                         subtitle = if (state.inventory.isEmpty()) {
-                            "Inventory catalog is empty."
+                            "Add a SKU to start."
                         } else {
-                            "Adjust category filters or clear your search."
+                            "Clear filters to see more."
                         },
-                        actionLabel = if (isAdmin) "Add Hardware SKU" else null,
+                        actionLabel = if (isAdmin) "Add SKU" else null,
                         onAction = if (isAdmin) {
                             {
                                 editingItem = null
@@ -423,8 +423,8 @@ fun InventoryScreen(
     if (deleteConfirmItem != null) {
         AlertDialog(
             onDismissRequest = { deleteConfirmItem = null },
-            title = { Text("Delete Inventory SKU?") },
-            text = { Text("Remove ${deleteConfirmItem?.sku} (${deleteConfirmItem?.name}) from catalog?") },
+            title = { Text("Delete SKU?") },
+            text = { Text("Delete ${deleteConfirmItem?.sku}?") },
             confirmButton = {
                 Button(
                     onClick = {

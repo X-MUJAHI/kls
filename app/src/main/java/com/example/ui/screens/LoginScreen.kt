@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,13 +27,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AdminPanelSettings
-import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,7 +39,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -46,55 +47,145 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import com.example.ui.components.rememberKlsLogoPainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
-import com.example.model.UserRole
+import com.example.ui.components.rememberKlsLogoPainter
 import com.example.ui.theme.KlsBorder
-import com.example.ui.theme.KlsCardWhite
 import com.example.ui.theme.KlsCrimson
 import com.example.ui.theme.KlsCrimsonTint
-import com.example.ui.theme.KlsInk
+import com.example.ui.theme.KlsForestGreen
+import com.example.ui.theme.KlsForestTint
 import com.example.ui.theme.KlsMuted
 import com.example.ui.theme.KlsNavy
-import com.example.ui.theme.KlsNavyTint
 import com.example.ui.theme.KlsSlateBg
 import com.example.ui.theme.KlsSolarOrange
-import com.example.ui.theme.KlsSolarTint
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
     isBusy: Boolean,
     authMessage: String?,
-    onQuickSignIn: (UserRole) -> Unit,
-    onGoogleAccountSignIn: (email: String, displayName: String) -> Unit,
+    isInfoMessage: Boolean,
+    onSetBusy: (Boolean) -> Unit,
+    onAuthError: (String) -> Unit,
+    onGoogleIdToken: (String) -> Unit,
     onEmailSignIn: (email: String, password: String) -> Unit,
     onEmailSignUp: (displayName: String, email: String, password: String) -> Unit,
     onForgotPassword: (email: String) -> Unit,
     onDismissMessage: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
     var showEmailPanel by remember { mutableStateOf(false) }
     var isSignUpMode by remember { mutableStateOf(false) }
     var displayName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var showGoogleDialog by remember { mutableStateOf(false) }
+
+    // Silent One-Tap check for previously authorized Google accounts
+    LaunchedEffect(Unit) {
+        val activity = context.findActivity() ?: return@LaunchedEffect
+        val clientId = runCatching { context.getString(R.string.default_web_client_id) }.getOrNull()
+            ?: return@LaunchedEffect
+        if (clientId.isBlank()) return@LaunchedEffect
+
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(true)
+            .setServerClientId(clientId)
+            .setAutoSelectEnabled(true)
+            .build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+        try {
+            val cred = credentialManager.getCredential(activity, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                onGoogleIdToken(token)
+            }
+        } catch (_: Exception) {
+            // Silent check; user can sign in interactively below
+        }
+    }
+
+    fun launchInteractiveGoogleSignIn() {
+        val activity = context.findActivity()
+        if (activity == null) {
+            onAuthError("Unable to start Google Sign-In from current screen")
+            return
+        }
+        val clientId = try {
+            context.getString(R.string.default_web_client_id)
+        } catch (_: Exception) {
+            ""
+        }
+        if (clientId.isBlank()) {
+            onAuthError("Google Sign-In is not configured (missing default_web_client_id)")
+            return
+        }
+
+        onDismissMessage()
+        onSetBusy(true)
+        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(signInOption)
+            .build()
+
+        scope.launch {
+            try {
+                val result = credentialManager.getCredential(activity, request)
+                val cred = result.credential
+                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    onGoogleIdToken(token)
+                } else {
+                    onSetBusy(false)
+                    onAuthError("Unsupported Google credential returned")
+                }
+            } catch (e: GetCredentialCancellationException) {
+                Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
+                onSetBusy(false)
+            } catch (e: NoCredentialException) {
+                Log.w("Auth", "No Google credentials available: ${e.message}", e)
+                onSetBusy(false)
+                onAuthError("No Google account available or app SHA-1 is not registered in Firebase Console.")
+            } catch (e: Exception) {
+                Log.e("Auth", "Google Sign-In failed", e)
+                onSetBusy(false)
+                onAuthError(e.localizedMessage ?: "Google Sign-In failed")
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -106,7 +197,7 @@ fun LoginScreen(
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 460.dp)
+                .widthIn(max = 440.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 24.dp),
@@ -128,7 +219,7 @@ fun LoginScreen(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(92.dp)
+                            .height(88.dp)
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
@@ -142,60 +233,38 @@ fun LoginScreen(
                         color = KlsMuted,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "Solar Hardware Inventory, Stock Allocation & Lead Pipeline",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = KlsMuted,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(Modifier.height(18.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = KlsSolarTint,
-                        border = BorderStroke(1.dp, KlsSolarOrange.copy(alpha = 0.25f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Local On-Device Workspace Mode — All inventory, leads & roles persist locally in Room SQLite.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = KlsInk,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
 
                     if (!authMessage.isNullOrBlank()) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
+                        val bg = if (isInfoMessage) KlsForestTint else KlsCrimsonTint
+                        val fg = if (isInfoMessage) KlsForestGreen else KlsCrimson
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = KlsCrimsonTint,
+                            color = bg,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
                                     text = authMessage,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = KlsCrimson,
+                                    color = fg,
                                     modifier = Modifier.weight(1f)
                                 )
                                 TextButton(onClick = onDismissMessage) {
-                                    Text("OK", color = KlsCrimson)
+                                    Text("OK", color = fg)
                                 }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(22.dp))
 
-                    // Primary Google Identity Sign-In
                     Button(
-                        onClick = { showGoogleDialog = true },
+                        onClick = { launchInteractiveGoogleSignIn() },
                         enabled = !isBusy,
                         colors = ButtonDefaults.buttonColors(containerColor = KlsNavy),
                         shape = RoundedCornerShape(12.dp),
@@ -221,63 +290,16 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
-
-                    // Quick Role Access Row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { onQuickSignIn(UserRole.ADMIN) },
-                            enabled = !isBusy,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, KlsNavy.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("quick_admin_login_button")
-                        ) {
-                            Icon(
-                                Icons.Default.AdminPanelSettings,
-                                contentDescription = null,
-                                tint = KlsNavy,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Admin", color = KlsNavy, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { onQuickSignIn(UserRole.WORKER) },
-                            enabled = !isBusy,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, KlsBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("quick_worker_login_button")
-                        ) {
-                            Icon(
-                                Icons.Default.Badge,
-                                contentDescription = null,
-                                tint = KlsInk,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Worker", color = KlsInk, maxLines = 1)
-                        }
-                    }
-
                     Spacer(Modifier.height(14.dp))
                     HorizontalDivider(color = KlsBorder)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
 
                     TextButton(
                         onClick = { showEmailPanel = !showEmailPanel },
                         modifier = Modifier.testTag("toggle_email_auth_button")
                     ) {
                         Text(
-                            text = if (showEmailPanel) "Hide Email & Password Form" else "Sign in with Email & Password",
+                            text = if (showEmailPanel) "Hide Email Sign In" else "Sign in with Email",
                             color = KlsNavy,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -309,6 +331,7 @@ fun LoginScreen(
                                 value = displayName,
                                 onValueChange = { displayName = it },
                                 label = { Text("Full Name") },
+                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -320,8 +343,7 @@ fun LoginScreen(
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },
-                            label = { Text("Work Email") },
-                            placeholder = { Text("name@klspowersolar.com") },
+                            label = { Text("Email") },
                             leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             singleLine = true,
@@ -382,93 +404,17 @@ fun LoginScreen(
                                 .height(48.dp)
                                 .testTag("email_auth_submit_button")
                         ) {
-                            Text(if (isSignUpMode) "Create Team Account" else "Sign In")
+                            Text(if (isSignUpMode) "Create Account" else "Sign In")
                         }
                     }
                 }
             }
         }
     }
+}
 
-    if (showGoogleDialog) {
-        var googleEmail by remember { mutableStateOf("klspowersolar@klspowersolar.com") }
-        var googleName by remember { mutableStateOf("KLS Operations Admin") }
-        AlertDialog(
-            onDismissRequest = { showGoogleDialog = false },
-            title = { Text("Choose Google Account") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Select a preset KLS identity or enter an email to sign in locally (`klspowersolar@klspowersolar.com` grants Admin; other emails default to Worker).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = KlsMuted
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            onClick = {
-                                googleEmail = "klspowersolar@klspowersolar.com"
-                                googleName = "KLS Operations Admin"
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            color = KlsNavyTint,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                "KLS Admin",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = KlsNavy,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                googleEmail = "field.rep@klspowersolar.com"
-                                googleName = "Arjun Field Rep"
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            color = KlsCardWhite,
-                            border = BorderStroke(1.dp, KlsBorder),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                "Field Worker",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = KlsInk,
-                                modifier = Modifier.padding(10.dp)
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = googleName,
-                        onValueChange = { googleName = it },
-                        label = { Text("Display Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = googleEmail,
-                        onValueChange = { googleEmail = it },
-                        label = { Text("Google Email") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showGoogleDialog = false
-                        onGoogleAccountSignIn(googleEmail, googleName)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = KlsNavy)
-                ) {
-                    Text("Continue")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showGoogleDialog = false }) { Text("Cancel") }
-            }
-        )
-    }
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

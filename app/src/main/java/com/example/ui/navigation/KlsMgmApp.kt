@@ -1,12 +1,12 @@
 package com.example.ui.navigation
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,15 +58,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import com.example.ui.components.rememberKlsLogoPainter
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -75,12 +75,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
-import com.example.data.local.KlsRepository
+import com.example.data.KlsRepository
 import com.example.model.AppUser
 import com.example.model.InventoryItem
 import com.example.model.LeadItem
 import com.example.ui.components.RoleBadge
 import com.example.ui.components.StatusPill
+import com.example.ui.components.rememberKlsLogoPainter
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AllocationsScreen
 import com.example.ui.screens.InventoryScreen
@@ -99,7 +100,9 @@ import com.example.ui.theme.KlsSurfaceVariant
 import com.example.ui.viewmodel.AuthSessionState
 import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.OperationsViewModel
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val ROUTE_OVERVIEW = "overview"
 const val ROUTE_LEADS = "leads"
@@ -116,10 +119,15 @@ private data class DrawerNavItem(
 
 @Composable
 fun KlsMgmRoot(repository: KlsRepository) {
+    val context = LocalContext.current
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val scope = rememberCoroutineScope()
+
     val authViewModel: AuthViewModel = viewModel(factory = AuthViewModel.Factory(repository))
     val sessionState by authViewModel.sessionState.collectAsStateWithLifecycle()
     val isBusy by authViewModel.isBusy.collectAsStateWithLifecycle()
     val authMessage by authViewModel.authMessage.collectAsStateWithLifecycle()
+    val isInfoMessage by authViewModel.isInfoMessage.collectAsStateWithLifecycle()
 
     when (val state = sessionState) {
         AuthSessionState.Loading -> {
@@ -136,11 +144,13 @@ fun KlsMgmRoot(repository: KlsRepository) {
             LoginScreen(
                 isBusy = isBusy,
                 authMessage = authMessage,
-                onQuickSignIn = authViewModel::quickSignIn,
-                onGoogleAccountSignIn = authViewModel::signInWithGoogleEmail,
+                isInfoMessage = isInfoMessage,
+                onSetBusy = authViewModel::setBusy,
+                onAuthError = authViewModel::showError,
+                onGoogleIdToken = authViewModel::signInWithGoogleIdToken,
                 onEmailSignIn = authViewModel::signInWithEmail,
                 onEmailSignUp = authViewModel::signUpWithEmail,
-                onForgotPassword = authViewModel::sendPasswordResetInfo,
+                onForgotPassword = authViewModel::sendPasswordReset,
                 onDismissMessage = authViewModel::clearMessage
             )
         }
@@ -149,7 +159,19 @@ fun KlsMgmRoot(repository: KlsRepository) {
                 AuthenticatedAppShell(
                     user = state.user,
                     repository = repository,
-                    onSignOut = authViewModel::signOut
+                    onSignOut = {
+                        scope.launch {
+                            withContext(NonCancellable) {
+                                try {
+                                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                                } catch (e: Exception) {
+                                    Log.w("Auth", "Failed to clear credential state: ${e.message}")
+                                } finally {
+                                    authViewModel.signOut()
+                                }
+                            }
+                        }
+                    }
                 )
             }
         }
@@ -217,7 +239,7 @@ private fun AuthenticatedAppShell(
         ROUTE_LEADS -> "Lead Pipeline"
         ROUTE_INVENTORY -> "Inventory"
         ROUTE_ALLOCATIONS -> "Allocations"
-        ROUTE_ADMIN -> "Custom Fields & Admin"
+        ROUTE_ADMIN -> "Admin"
         else -> "Overview"
     }
 
@@ -226,7 +248,7 @@ private fun AuthenticatedAppShell(
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = KlsCardWhite,
-                modifier = Modifier.width(304.dp)
+                modifier = Modifier.width(300.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -237,7 +259,6 @@ private fun AuthenticatedAppShell(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        // Drawer Header
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = KlsSlateBg,
@@ -251,7 +272,7 @@ private fun AuthenticatedAppShell(
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(54.dp)
+                                        .height(52.dp)
                                 )
                                 Spacer(Modifier.height(10.dp))
                                 Text(

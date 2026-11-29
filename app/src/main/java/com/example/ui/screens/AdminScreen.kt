@@ -74,7 +74,7 @@ fun AdminScreen(
             .padding(top = 12.dp)
     ) {
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf("Custom Fields", "Team Roles", "Catalog").forEachIndexed { idx, label ->
+            listOf("Fields", "Team", "Catalog").forEachIndexed { idx, label ->
                 SegmentedButton(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
@@ -107,7 +107,7 @@ fun AdminScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Dynamic Schema Fields",
+                                text = "Custom Fields",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = KlsInk
                             )
@@ -144,9 +144,9 @@ fun AdminScreen(
                         item {
                             EmptyStateCard(
                                 icon = Icons.Default.Tune,
-                                title = "No custom fields defined",
-                                subtitle = "Create custom text, number, boolean, or dropdown fields that appear automatically on forms and detail views.",
-                                actionLabel = "Create First Field",
+                                title = "No custom fields",
+                                subtitle = "Add fields for leads, inventory, or allocations.",
+                                actionLabel = "Add Field",
                                 onAction = { showCreateFieldDialog = true }
                             )
                         }
@@ -203,7 +203,7 @@ fun AdminScreen(
                 ) {
                     item {
                         Text(
-                            text = "Registered Team Accounts (${state.users.size})",
+                            text = "Team (${state.users.size})",
                             style = MaterialTheme.typography.titleMedium,
                             color = KlsInk
                         )
@@ -258,7 +258,7 @@ fun AdminScreen(
                                 Icon(Icons.Default.WbSunny, contentDescription = null, tint = KlsNavy)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "Starter Solar Catalog",
+                                    text = "Starter Catalog",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = KlsInk
                                 )
@@ -266,9 +266,9 @@ fun AdminScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = if (state.isCatalogEmpty) {
-                                    "Inventory and leads are empty. Load Waaree, Adani, Vikram panels, Growatt & Sungrow inverters, Luminous & Exide batteries, and sample leads."
+                                    "Load sample solar SKUs and leads."
                                 } else {
-                                    "Catalog currently holds ${state.inventory.size} inventory SKU(s), ${state.leads.size} lead(s), and ${state.allocations.size} allocation(s)."
+                                    "${state.inventory.size} SKUs · ${state.leads.size} leads · ${state.allocations.size} allocations"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = KlsMuted
@@ -280,7 +280,7 @@ fun AdminScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = KlsNavy),
                                 modifier = Modifier.testTag("admin_seed_catalog_button")
                             ) {
-                                Text(if (state.isCatalogEmpty) "Load Starter Solar Catalog" else "Catalog Already Populated")
+                                Text(if (state.isCatalogEmpty) "Load Catalog" else "Loaded")
                             }
                         }
                     }
