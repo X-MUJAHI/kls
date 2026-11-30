@@ -70,6 +70,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.ui.components.rememberKlsLogoPainter
@@ -86,6 +87,8 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
@@ -111,6 +114,7 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var autoSignInJob by remember { mutableStateOf<Job?>(null) }
 
     // Silent One-Tap check for previously authorized Google accounts
     LaunchedEffect(Unit) {
@@ -119,22 +123,24 @@ fun LoginScreen(
             ?: return@LaunchedEffect
         if (clientId.isBlank()) return@LaunchedEffect
 
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(true)
-            .setServerClientId(clientId)
-            .setAutoSelectEnabled(true)
-            .build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
-            .build()
-        try {
-            val cred = credentialManager.getCredential(activity, request).credential
-            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                onGoogleIdToken(token)
+        autoSignInJob = scope.launch {
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(true)
+                .setServerClientId(clientId)
+                .setAutoSelectEnabled(true)
+                .build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+            try {
+                val cred = credentialManager.getCredential(activity, request).credential
+                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    onGoogleIdToken(token)
+                }
+            } catch (_: Exception) {
+                // Silent check; user can sign in interactively below
             }
-        } catch (_: Exception) {
-            // Silent check; user can sign in interactively below
         }
     }
 
@@ -154,6 +160,7 @@ fun LoginScreen(
             return
         }
 
+        autoSignInJob?.cancel()
         onDismissMessage()
         onSetBusy(true)
         val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -175,10 +182,24 @@ fun LoginScreen(
             } catch (e: GetCredentialCancellationException) {
                 Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
                 onSetBusy(false)
+                val msg = e.errorMessage?.toString().orEmpty().ifBlank { e.message.orEmpty() }
+                val looksLikeUserCancel = msg.isBlank() ||
+                    msg.contains("activity is cancelled by the user", ignoreCase = true) ||
+                    msg.contains("user cancel", ignoreCase = true)
+                if (!looksLikeUserCancel) {
+                    onAuthError("Google Sign-In failed ($msg). Check SHA-1 in Firebase Console.")
+                }
             } catch (e: NoCredentialException) {
                 Log.w("Auth", "No Google credentials available: ${e.message}", e)
                 onSetBusy(false)
                 onAuthError("No Google account available or app SHA-1 is not registered in Firebase Console.")
+            } catch (e: GetCredentialException) {
+                Log.e("Auth", "Google Sign-In credential error: ${e.type} - ${e.errorMessage}", e)
+                onSetBusy(false)
+                onAuthError(e.errorMessage?.toString() ?: e.localizedMessage ?: "Google Sign-In failed")
+            } catch (e: CancellationException) {
+                onSetBusy(false)
+                throw e
             } catch (e: Exception) {
                 Log.e("Auth", "Google Sign-In failed", e)
                 onSetBusy(false)

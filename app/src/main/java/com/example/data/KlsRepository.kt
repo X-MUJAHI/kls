@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.withTimeoutOrNull
 
 class KlsRepository {
 
@@ -88,6 +90,7 @@ class KlsRepository {
                 }
                 emit(null)
             }
+            .onStart { emit(null) }
 
         val adminDocFlow = db.collection(COL_ADMINS).document(uid)
             .snapshots()
@@ -99,6 +102,7 @@ class KlsRepository {
                 if (fsErr == null && error is CancellationException) throw error
                 emit(false)
             }
+            .onStart { emit(false) }
 
         return combine(userDocFlow, adminDocFlow) { userDoc, isAdminDoc ->
             val cleanEmail = (userDoc?.email ?: email.orEmpty()).trim().lowercase()
@@ -134,8 +138,12 @@ class KlsRepository {
         val userRef = db.collection(COL_USERS).document(uid)
         val adminRef = db.collection(COL_ADMINS).document(uid)
 
-        val existingUserSnap = runCatching { userRef.get().awaitResult() }.getOrNull()
-        val existingAdminSnap = runCatching { adminRef.get().awaitResult() }.getOrNull()
+        val existingUserSnap = runCatching {
+            withTimeoutOrNull(3500L) { userRef.get().awaitResult() }
+        }.getOrNull()
+        val existingAdminSnap = runCatching {
+            withTimeoutOrNull(3500L) { adminRef.get().awaitResult() }
+        }.getOrNull()
 
         val isAdminEmail = normalizedEmail in ADMIN_EMAILS
         val isAdmin = isAdminEmail || (existingAdminSnap?.exists() == true) ||
@@ -145,14 +153,16 @@ class KlsRepository {
 
         if (isAdminEmail && existingAdminSnap?.exists() != true) {
             runCatching {
-                adminRef.set(
-                    mapOf(
-                        "uid" to uid,
-                        "email" to normalizedEmail,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    ),
-                    SetOptions.merge()
-                ).awaitResult()
+                withTimeoutOrNull(3500L) {
+                    adminRef.set(
+                        mapOf(
+                            "uid" to uid,
+                            "email" to normalizedEmail,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    ).awaitResult()
+                }
             }
         }
 
@@ -167,7 +177,9 @@ class KlsRepository {
             payload["createdAt"] = FieldValue.serverTimestamp()
         }
 
-        userRef.set(payload, SetOptions.merge()).awaitResult()
+        withTimeoutOrNull(4000L) {
+            userRef.set(payload, SetOptions.merge()).awaitResult()
+        }
 
         Result.success(
             AppUser(
